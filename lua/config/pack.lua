@@ -67,6 +67,8 @@ vim.pack.add({
 
 	-- markdown renderer
 	{ src = "https://github.com/MeanderingProgrammer/render-markdown.nvim" },
+
+	{ src = "https://github.com/folke/flash.nvim" },
 })
 
 require("notify").setup({})
@@ -988,3 +990,52 @@ require("image").setup({
 })
 
 require("render-markdown").setup({})
+
+local flash = require("flash")
+
+flash.setup({
+	opts = {},
+	keys = {
+		{
+			"s",
+			mode = { "n", "x", "o" },
+			function()
+				require("flash").jump()
+			end,
+			desc = "Flash",
+		},
+		{
+			"S",
+			mode = { "n", "x", "o" },
+			function()
+				require("flash").treesitter()
+			end,
+			desc = "Flash Treesitter",
+		},
+		{
+			"r",
+			mode = "o",
+			function()
+				require("flash").remote()
+			end,
+			desc = "Remote Flash",
+		},
+		{
+			"R",
+			mode = { "o", "x" },
+			function()
+				require("flash").treesitter_search()
+			end,
+			desc = "Treesitter Search",
+		},
+		{
+			"<c-s>",
+			mode = { "c" },
+			function()
+				require("flash").toggle()
+			end,
+			desc = "Toggle Flash Search",
+		},
+	},
+})
+flash.toggle()

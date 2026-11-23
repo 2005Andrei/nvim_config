@@ -240,3 +240,18 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
 		end
 	end,
 })
+
+vim.api.nvim_create_autocmd("BufReadCmd", {
+	pattern = {
+		"*.webp",
+		"*.svg",
+		"*.jpg",
+		"*.jpeg",
+	},
+	callback = function(event)
+		vim.ui.open(event.file)
+		vim.schedule(function()
+			vim.cmd("BufDel")
+		end)
+	end,
+})
