@@ -53,7 +53,7 @@ vim.keymap.set("n", "<C-Down>", ":resize -2<CR>")
 vim.keymap.set("n", "<C-Left>", ":vertical resize -2<CR>")
 vim.keymap.set("n", "<C-Right>", ":vertical resize +2<CR>")
 
--- tabpage keybinds
+-- tabpage keybinds, new tab
 vim.keymap.set("n", "<C-n>", ":tabnew <CR>")
 vim.keymap.set({ "n", "v" }, "gk", "gt")
 vim.keymap.set({ "n", "v" }, "gj", "gT")

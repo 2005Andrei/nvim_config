@@ -28,6 +28,8 @@ vim.pack.add({
 	-- lsp
 	{ src = "https://github.com/mason-org/mason.nvim" },
 	{ src = "https://github.com/neovim/nvim-lspconfig" },
+	-- so completions in this config are much better
+	{ src = "https://github.com/folke/lazydev.nvim" },
 	-- for tsx
 	{ src = "https://github.com/Saghen/blink.cmp", version = "v0.11.0" },
 	{ src = "https://github.com/rafamadriz/friendly-snippets" },
@@ -713,12 +715,20 @@ require("blink.cmp").setup({
 		nerd_font_variant = "mono",
 	},
 	sources = {
-		default = { "lsp", "path", "snippets", "buffer" },
+		default = { "lazydev", "lsp", "path", "snippets", "buffer" },
+		providers = {
+			lazydev = { name = "LazyDev", module = "lazydev.integrations.blink", score_offset = 100 },
+			buffer = { score_offset = -5 },
+		},
 	},
+	fuzzy = { implementation = "prefer_rust_with_warning" },
 	signature = { enabled = true },
 	completion = {
+		documentation = { auto_show = true, auto_show_delay_ms = 200 },
+		accept = { auto_brackets = { enabled = true } },
 		menu = {
 			draw = {
+				columns = { { "kind_icon" }, { "label", "label_description", gap = 1 }, { "kind" } },
 				components = {
 					kind_icon = {
 						text = function(ctx)
@@ -760,9 +770,38 @@ require("nvim-highlight-colors").setup({
 	enable_tailwind = true,
 })
 -- lsp config
-
 vim.treesitter.language.register("c_sharp", "cs")
 vim.treesitter.language.register("qmljs", "qml")
+
+require("tree-sitter-manager").setup({
+	ensure_installed = { "svelte", "html", "css", "javascript", "typescript", "tsx", "qmljs" },
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "qml",
+	group = vim.api.nvim_create_augroup("my.qml.treesitter", {}),
+	callback = function(args)
+		pcall(vim.treesitter.start, args.buf, "qmljs")
+	end,
+})
+
+require("lazydev").setup({
+	library = {
+		{ path = "${3rd}/luv/library", words = { "vim%.uv" } },
+	},
+})
+
+vim.diagnostic.config({
+	severity_sort = true,
+	underline = true,
+	update_in_insert = false,
+	virtual_text = { spacing = 2, source = "if_many", prefix = "●" },
+	float = { border = "rounded", source = true },
+})
+
+vim.lsp.config("*", {
+	capabilities = require("blink.cmp").get_lsp_capabilities(),
+})
 
 vim.lsp.enable({
 	"lua_ls",
@@ -771,20 +810,80 @@ vim.lsp.enable({
 	"clangd",
 	"ruff",
 	"tailwindcss",
-	"ts_ls",
-	"pyright",
+	"vtsls",
+	"basedpyright",
 	"matlab_ls",
 	"csharp_ls",
+	"svelte",
+	"qmlls",
 })
 
--- qml setup
-vim.lsp.config.qml = {
-	cmd = { "qml-language-server" },
-	filetypes = { "qml" },
-	root_markers = { "qmldir", ".git" },
-}
+vim.lsp.config("lua_ls", {
+	settings = {
+		Lua = {
+			runtime = { version = "LuaJIT" },
+			completion = { callSnippet = "Replace", keywordSnippet = "Replace" },
+			hint = { enable = true, setType = true, arrayIndex = "Disable" },
+			workspace = { checkThirdParty = false },
+			telemetry = { enable = false },
+		},
+	},
+})
 
-vim.lsp.enable("qml")
+vim.lsp.config("qmlls", {
+	cmd = { vim.fn.executable("qmlls6") == 1 and "qmlls6" or "qmlls" },
+	filetypes = { "qml", "qmljs" },
+	root_markers = { ".qmlls.ini", "shell.qml", "qmldir", ".git" },
+})
+
+vim.lsp.config("clangd", {
+	cmd = {
+		"clangd",
+		"--background-index",
+		"--clang-tidy",
+		"--header-insertion=iwyu",
+		"--completion-style=detailed",
+		"--function-arg-placeholders",
+		"--fallback-style=llvm",
+		"--pch-storage=memory",
+		"-j=4",
+	},
+	init_options = {
+		usePlaceholders = true,
+		completeUnimported = true,
+		clangdFileStatus = true,
+	},
+})
+
+vim.lsp.config("basedpyright", {
+	settings = {
+		basedpyright = {
+			analysis = {
+				typeCheckingMode = "standard",
+				autoImportCompletions = true,
+				autoSearchPaths = true,
+				useLibraryCodeForTypes = true,
+				diagnosticMode = "openFilesOnly",
+				inlayHints = {
+					variableTypes = true,
+					callArgumentNames = true,
+					functionReturnTypes = true,
+					genericTypes = false,
+				},
+			},
+		},
+	},
+})
+
+vim.api.nvim_create_autocmd("LspAttach", {
+	group = vim.api.nvim_create_augroup("my.lsp.ruff", {}),
+	callback = function(args)
+		local client = vim.lsp.get_client_by_id(args.data.client_id)
+		if client and client.name == "ruff" then
+			client.server_capabilities.hoverProvider = false
+		end
+	end,
+})
 
 local capabilities = vim.lsp.protocol.make_client_capabilities()
 vim.lsp.config("tinymist", {
@@ -800,28 +899,57 @@ vim.lsp.config("tinymist", {
 	},
 })
 
-capabilities = require("blink.cmp").get_lsp_capabilities()
-vim.lsp.config("ts_ls", {
-	capabilities = capabilities,
+local svelte_ts_plugin = vim.fn.stdpath("data")
+	.. "/mason/packages/svelte-language-server/node_modules/typescript-svelte-plugin"
+local ts_settings = {
+	suggest = { autoImports = true, completeFunctionCalls = true },
+	updateImportsOnFileMove = { enabled = "always" },
+	preferences = { includePackageJsonAutoImports = "auto", importModuleSpecifier = "shortest" },
+	inlayHints = {
+		parameterNames = { enabled = "literals" },
+		parameterTypes = { enabled = true },
+		variableTypes = { enabled = false },
+		propertyDeclarationTypes = { enabled = true },
+		functionLikeReturnTypes = { enabled = true },
+		enumMemberValues = { enabled = true },
+	},
+}
+vim.lsp.config("vtsls", {
 	settings = {
-		javascript = {
-			suggest = {
-				autoImports = true,
+		complete_function_calls = true,
+		vtsls = {
+			enableMoveToFileCodeAction = true,
+			autoUseWorkspaceTsdk = true,
+			experimental = {
+				maxInlayHintLength = 30,
+				completion = { enableServerSideFuzzyMatch = true },
+			},
+			tsserver = {
+				globalPlugins = vim.uv.fs_stat(svelte_ts_plugin) and {
+					{
+						name = "typescript-svelte-plugin",
+						location = svelte_ts_plugin,
+						enableForWorkspaceTypeScriptVersions = true,
+					},
+				} or {},
 			},
 		},
-		typescript = {
-			suggest = {
-				autoImports = true,
-			},
-			preferences = {
-				includePackageJsonAutoImports = "auto",
-			},
-		},
+		typescript = ts_settings,
+		javascript = ts_settings,
 	},
 })
 
-vim.lsp.config("tailwindcss", {
-	capabilities = capabilities,
+vim.lsp.config("svelte", {
+	settings = {
+		svelte = {
+			plugin = {
+				svelte = { completions = { enable = true } },
+				typescript = { enable = true },
+				css = { enable = true },
+				html = { enable = true },
+			},
+		},
+	},
 })
 
 vim.api.nvim_create_autocmd("LspAttach", {
@@ -848,6 +976,27 @@ vim.api.nvim_create_autocmd("LspAttach", {
 			vim.lsp.buf.code_action,
 			vim.tbl_extend("force", opts, { desc = "Code action" })
 		)
+
+		local client = vim.lsp.get_client_by_id(args.data.client_id)
+		if not client then
+			return
+		end
+
+		if client:supports_method("textDocument/inlayHint") then
+			vim.lsp.inlay_hint.enable(true, { bufnr = args.buf })
+			vim.keymap.set("n", "<leader>ih", function()
+				vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = args.buf }), { bufnr = args.buf })
+			end, vim.tbl_extend("force", opts, { desc = "Toggle inlay hints" }))
+		end
+
+		if client.name == "clangd" then
+			vim.keymap.set(
+				"n",
+				"<leader>oh",
+				"<cmd>LspClangdSwitchSourceHeader<CR>",
+				vim.tbl_extend("force", opts, { desc = "Switch source/header" })
+			)
+		end
 	end,
 })
 
