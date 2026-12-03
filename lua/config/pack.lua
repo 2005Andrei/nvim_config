@@ -1094,6 +1094,16 @@ vim.keymap.set("n", "<F9>", function()
 end, { desc = "DAP Breakpoint" })
 
 require("jupynium").setup({})
+
+for _, name in ipairs({ "injections", "highlights" }) do
+	local src = {}
+	for _, file in ipairs(vim.treesitter.query.get_files("python", name)) do
+		if not file:find("jupynium.nvim", 1, true) then
+			src[#src + 1] = table.concat(vim.fn.readfile(file), "\n")
+		end
+	end
+	vim.treesitter.query.set("python", name, "\n" .. table.concat(src, "\n"))
+end
 -- require("ipynb").setup({
 -- 	kernel = {
 -- 		python_path = "/usr/bin/python3",
